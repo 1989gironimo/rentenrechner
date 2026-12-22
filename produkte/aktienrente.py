@@ -61,17 +61,22 @@ class StaatsfondsAktienrente(RentenProdukt):
 
         return aktuelles_brutto * ((1 + gehaltssteigerung / 100.0) ** jahre_diff)
 
-    def berechne_monatliche_netto_eigenleistung(self, profil: NutzerProfil, steuer_rechner: SteuerRechner, datum: datetime = None) -> float:
-        if datum is None:
-            datum = self._parse_start_datum()
+    def berechne_monatliche_netto_eigenleistung(
+        self,
+        profil: NutzerProfil,
+        steuer_rechner: SteuerRechner,
+        aktueller_monat: datetime | None = None,
+    ) -> float:
+        if aktueller_monat is None:
+            aktueller_monat = self._parse_start_datum()
 
-        brutto_aktuell = self._hole_brutto_fuer_jahr(datum.year, profil)
-        an_p, _ = self._hole_prozentsaetze_fuer_jahr(datum.year)
+        brutto_aktuell = self._hole_brutto_fuer_jahr(aktueller_monat.year, profil)
+        an_p, _ = self._hole_prozentsaetze_fuer_jahr(aktueller_monat.year)
         brutto_beitrag_an = brutto_aktuell * (an_p / 100.0)
         return steuer_rechner.berechne_nettoaufwand_entgeltumwandlung(
             profil.aktuelles_brutto_monat,
             brutto_beitrag_an,
-            jahr=datum.year,
+            jahr=aktueller_monat.year,
         )["nettoaufwand"]
 
     def berechne_monatliche_details(self, aktueller_monat: datetime, profil: NutzerProfil, steuer_rechner: SteuerRechner) -> tuple[float, float, float, float]:
@@ -95,33 +100,64 @@ class StaatsfondsAktienrente(RentenProdukt):
             return float(self.startkapital)
 
         effektive_rendite_p_a = self.erwartete_rendite_prozent - self.kostenquote_prozent
-        monats_zins = (1 + effektive_rendite_p_a / 100.0) ** (1 / 12.0) - 1.0
+        monats_zins = self._monatlicher_zins(effektive_rendite_p_a)
 
-        kapital = float(self.startkapital)
-        jahr, monat = start_dt.year, start_dt.month
+        def monatliche_beitraege():
+            aktueller_monat = datetime(start_dt.year, start_dt.month, 1)
+            renten_monat = datetime(renten_dt.year, renten_dt.month, 1)
+            while aktueller_monat < renten_monat:
+                brutto_aktuell = self._hole_brutto_fuer_jahr(
+                    aktueller_monat.year,
+                    profil,
+                )
+                an_p, ag_p = self._hole_prozentsaetze_fuer_jahr(
+                    aktueller_monat.year,
+                )
+                yield brutto_aktuell * ((an_p + ag_p) / 100.0)
 
-        while datetime(jahr, monat, 1) < datetime(renten_dt.year, renten_dt.month, 1):
-            brutto_aktuell = self._hole_brutto_fuer_jahr(jahr, profil)
-            an_p, ag_p = self._hole_prozentsaetze_fuer_jahr(jahr)
+                if aktueller_monat.month == 12:
+                    aktueller_monat = aktueller_monat.replace(
+                        year=aktueller_monat.year + 1,
+                        month=1,
+                    )
+                else:
+                    aktueller_monat = aktueller_monat.replace(
+                        month=aktueller_monat.month + 1,
+                    )
 
-            monatlicher_sparbeitrag = brutto_aktuell * ((an_p + ag_p) / 100.0)
-            kapital = (kapital * (1.0 + monats_zins)) + monatlicher_sparbeitrag
-
-            monat += 1
-            if monat > 12:
-                monat = 1
-                jahr += 1
-
+        kapital = self._kapitalisiere_monatliche_beitraege(
+            float(self.startkapital),
+            monats_zins,
+            monatliche_beitraege(),
+        )
         return round(kapital, 2)
 
-    def berechne_endkapital_real(self, profil, inflationsrate_prozent: float = None) -> float:
+    def _berechne_realwert_zum_rentenbeginn(
+        self,
+        nominal: float,
+        profil,
+        inflationsrate_prozent: float = None,
+    ) -> float:
         if inflationsrate_prozent is None:
             inflationsrate_prozent = profil.inflation_prozent if profil else 2.0
+        rentenjahr = (
+            datetime.strptime(profil.renteneintrittsdatum, "%Y-%m-%d").year
+            if isinstance(profil.renteneintrittsdatum, str)
+            else profil.renteneintrittsdatum.year
+        )
+        jahre = max(0, rentenjahr - self._parse_start_datum().year)
+        return round(
+            nominal / ((1 + inflationsrate_prozent / 100.0) ** jahre),
+            2,
+        )
+
+    def berechne_endkapital_real(self, profil, inflationsrate_prozent: float = None) -> float:
         nominal = self.berechne_endkapital_nominal(profil)
-        start_jahr = self._parse_start_datum().year
-        renten_jahr = datetime.strptime(profil.renteneintrittsdatum, "%Y-%m-%d").year if isinstance(profil.renteneintrittsdatum, str) else profil.renteneintrittsdatum.year
-        jahre = max(0, renten_jahr - start_jahr)
-        return round(nominal / ((1 + inflationsrate_prozent / 100.0) ** jahre), 2)
+        return self._berechne_realwert_zum_rentenbeginn(
+            nominal,
+            profil,
+            inflationsrate_prozent,
+        )
 
     def berechne_brutto_nominal(self, profil, endkapital: float = None) -> float:
         if endkapital is None:
@@ -134,25 +170,27 @@ class StaatsfondsAktienrente(RentenProdukt):
         return round(monatliche_rente, 2)
 
     def berechne_brutto_real(self, profil, inflationsrate_prozent: float = None) -> float:
-        if inflationsrate_prozent is None:
-            inflationsrate_prozent = profil.inflation_prozent if profil else 2.0
         brutto_nom = self.berechne_brutto_nominal(profil)
-        start_jahr = self._parse_start_datum().year
-        renten_jahr = datetime.strptime(profil.renteneintrittsdatum, "%Y-%m-%d").year if isinstance(profil.renteneintrittsdatum, str) else profil.renteneintrittsdatum.year
-        jahre = max(0, renten_jahr - start_jahr)
-        return round(brutto_nom / ((1 + inflationsrate_prozent / 100.0) ** jahre), 2)
+        return self._berechne_realwert_zum_rentenbeginn(
+            brutto_nom,
+            profil,
+            inflationsrate_prozent,
+        )
 
     def berechne_netto_nominal(self, profil, steuer_rechner=None, endkapital: float = None) -> float:
-        brutto_nom = self.berechne_brutto_nominal(profil, endkapital)
         if steuer_rechner is None:
+            brutto_nom = self.berechne_brutto_nominal(profil, endkapital)
             return round(brutto_nom * 0.80, 2)
-        return steuer_rechner.berechne_netto_aus_brutto(brutto_nom, self.abgaben_typ)
+        return super().berechne_netto_nominal(
+            profil,
+            steuer_rechner,
+            endkapital,
+        )
 
     def berechne_netto_real(self, profil, steuer_rechner=None, inflationsrate_prozent: float = None) -> float:
-        if inflationsrate_prozent is None:
-            inflationsrate_prozent = profil.inflation_prozent if profil else 2.0
         netto_nom = self.berechne_netto_nominal(profil, steuer_rechner)
-        start_jahr = self._parse_start_datum().year
-        renten_jahr = datetime.strptime(profil.renteneintrittsdatum, "%Y-%m-%d").year if isinstance(profil.renteneintrittsdatum, str) else profil.renteneintrittsdatum.year
-        jahre = max(0, renten_jahr - start_jahr)
-        return round(netto_nom / ((1 + inflationsrate_prozent / 100.0) ** jahre), 2)
+        return self._berechne_realwert_zum_rentenbeginn(
+            netto_nom,
+            profil,
+            inflationsrate_prozent,
+        )

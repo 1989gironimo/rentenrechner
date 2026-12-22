@@ -210,7 +210,7 @@ class AltersvorsorgeDepot(RentenProdukt):
         self,
         profil: NutzerProfil,
         steuer_rechner: SteuerRechner,
-        aktueller_monat: datetime = None,
+        aktueller_monat: datetime | None = None,
     ) -> float:
         return max(
             0.0,
@@ -232,152 +232,31 @@ class AltersvorsorgeDepot(RentenProdukt):
             self.erwartete_rendite_prozent
             - self.kostenquote_prozent
         )
-
-        monatlicher_zins = (
-            (1 + netto_rendite_p_a / 100.0) ** (1 / 12.0)
-            - 1
-        )
+        monatlicher_zins = self._monatlicher_zins(netto_rendite_p_a)
 
         annualer_beitrag = self.monatlicher_eigenbeitrag * 12
 
-        subsidized_capital = 0.0
-        ueberzahlung_capital = 0.0
+        def subsidized_beitraege():
+            for monat_index in range(monate):
+                jahr = monat_index // 12
+                zulage = self._berechne_jahrliche_zulage(profil, jahr)
+                yield min(annualer_beitrag, AV_SUBSIDIZED_CAP) / 12.0 + zulage / 12.0
 
-        volle_jahre = monate // 12
-        rest_monate = monate % 12
-
-        for jahr in range(volle_jahre):
-            zulage = self._berechne_jahrliche_zulage(
-                profil,
-                jahr,
-            )
-
-            subsidized_beitrag = min(
-                annualer_beitrag,
-                AV_SUBSIDIZED_CAP,
-            )
-
-            ueberzahlung_beitrag = max(
+        def ueberzahlung_beitraege():
+            monatlicher_ueberhang = max(
                 0.0,
                 annualer_beitrag - AV_SUBSIDIZED_CAP,
-            )
+            ) / 12.0
+            return (monatlicher_ueberhang for _ in range(monate))
 
-            monatlicher_subsidized = (
-                subsidized_beitrag / 12.0
-                + zulage / 12.0
-            )
-
-            monatlicher_ueberzahlung = (
-                ueberzahlung_beitrag / 12.0
-            )
-
-            for _ in range(12):
-                subsidized_capital = (
-                    subsidized_capital
-                    * (1 + monatlicher_zins)
-                    + monatlicher_subsidized
-                )
-
-                ueberzahlung_capital = (
-                    ueberzahlung_capital
-                    * (1 + monatlicher_zins)
-                    + monatlicher_ueberzahlung
-                )
-
-        if rest_monate > 0:
-            zulage = (
-                self._berechne_jahrliche_zulage(
-                    profil,
-                    volle_jahre,
-                )
-                * (rest_monate / 12.0)
-            )
-
-            subsidized_beitrag = (
-                min(
-                    annualer_beitrag,
-                    AV_SUBSIDIZED_CAP,
-                )
-                * (rest_monate / 12.0)
-            )
-
-            ueberzahlung_beitrag = (
-                max(
-                    0.0,
-                    annualer_beitrag - AV_SUBSIDIZED_CAP,
-                )
-                * (rest_monate / 12.0)
-            )
-
-            monatlicher_subsidized = (
-                subsidized_beitrag / rest_monate
-                + zulage / rest_monate
-            )
-
-            monatlicher_ueberzahlung = (
-                ueberzahlung_beitrag / rest_monate
-            )
-
-            for _ in range(rest_monate):
-                subsidized_capital = (
-                    subsidized_capital
-                    * (1 + monatlicher_zins)
-                    + monatlicher_subsidized
-                )
-
-                ueberzahlung_capital = (
-                    ueberzahlung_capital
-                    * (1 + monatlicher_zins)
-                    + monatlicher_ueberzahlung
-                )
-
+        subsidized_capital = self._kapitalisiere_monatliche_beitraege(
+            0.0,
+            monatlicher_zins,
+            subsidized_beitraege(),
+        )
+        ueberzahlung_capital = self._kapitalisiere_monatliche_beitraege(
+            0.0,
+            monatlicher_zins,
+            ueberzahlung_beitraege(),
+        )
         return subsidized_capital + ueberzahlung_capital
-
-    def berechne_brutto_nominal(
-        self,
-        profil: NutzerProfil,
-        endkapital: float = None,
-    ) -> float:
-        if endkapital is None:
-            endkapital = self.berechne_endkapital_nominal(
-                profil
-            )
-
-        if endkapital <= 0:
-            return 0.0
-
-        renten_monate = self.entnahme_dauer_monate
-
-        renten_zins = (
-            1 + self.entnahmezins_p_a / 100.0 / 12.0
-        ) - 1
-
-        if renten_zins == 0:
-            return endkapital / renten_monate
-
-        return (
-            endkapital
-            * (
-                renten_zins
-                * (1 + renten_zins) ** renten_monate
-            )
-            / (
-                (1 + renten_zins) ** renten_monate - 1
-            )
-        )
-
-    def berechne_netto_nominal(
-        self,
-        profil: NutzerProfil,
-        steuer_rechner: SteuerRechner,
-        endkapital: float = None,
-    ) -> float:
-        brutto = self.berechne_brutto_nominal(
-            profil,
-            endkapital,
-        )
-
-        return steuer_rechner.berechne_netto_aus_brutto(
-            brutto,
-            self.abgaben_typ,
-        )

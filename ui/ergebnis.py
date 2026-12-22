@@ -59,9 +59,7 @@ def render_ergebnis(profil_values, produkte_config):
 
             st.success("Berechnung abgeschlossen!")
 
-            gesamt_kapital = sum(
-                p.berechne_endkapital_nominal(mein_profil) for p in rechner.produkte
-            )
+            gesamt_kapital = rechner.berechne_gesamt_endkapital_nominal()
 
             st.subheader("📊 Ergebnisübersicht")
             st.metric("Gesamtes Vermögen zum Renteneintritt", f"{gesamt_kapital:,.2f} €")

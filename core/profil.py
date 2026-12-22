@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import List
 
 @dataclass
@@ -36,25 +36,44 @@ class NutzerProfil:
 
     @property
     def monate_bis_rente(self) -> int:
-        heute = date.today()
-        rente = self._renteneintrittsdatum_obj
-        if rente <= heute:
+        return self.berechne_monate_zwischen(
+            date.today(),
+            self._renteneintrittsdatum_obj,
+        )
+
+    @staticmethod
+    def berechne_monate_zwischen(
+        start_datum: str | date | datetime,
+        end_datum: str | date | datetime,
+    ) -> int:
+        """Berechnet volle Monatsabstände zwischen zwei Datumswerten."""
+        if isinstance(start_datum, str):
+            start = date.fromisoformat(start_datum)
+        elif isinstance(start_datum, datetime):
+            start = start_datum.date()
+        else:
+            start = start_datum
+
+        if isinstance(end_datum, str):
+            ende = date.fromisoformat(end_datum)
+        elif isinstance(end_datum, datetime):
+            ende = end_datum.date()
+        else:
+            ende = end_datum
+
+        if ende <= start:
             return 0
-        monate = (rente.year - heute.year) * 12 + (rente.month - heute.month)
-        if rente.day < heute.day:
+        monate = (ende.year - start.year) * 12 + (ende.month - start.month)
+        if ende.day < start.day:
             monate -= 1
         return max(0, monate)
 
     def berechne_monate_fuer_zeitraum(self, start_datum_str: str) -> int:
-        """Berechnet die exakte Anzahl der Monate von einem Startdatum bis zum Renteneintritt."""
-        start = date.fromisoformat(start_datum_str)
-        rente = self._renteneintrittsdatum_obj
-        if rente <= start:
-            return 0
-        monate = (rente.year - start.year) * 12 + (rente.month - start.month)
-        if rente.day < start.day:
-            monate -= 1
-        return max(0, monate)
+        """Berechnet die vollen Monate vom Startdatum bis zum Renteneintritt."""
+        return self.berechne_monate_zwischen(
+            start_datum_str,
+            self._renteneintrittsdatum_obj,
+        )
 
     def in_heutige_kaufkraft_umrechnen(self, zukunfts_wert_nominal: float) -> float:
         faktor = (1 + self.inflation_prozent / 100) ** self.jahre_bis_rente

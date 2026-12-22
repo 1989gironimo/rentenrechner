@@ -1,4 +1,5 @@
 import pytest
+from dataclasses import replace
 from datetime import datetime
 from core.profil import NutzerProfil
 from core.steuern import SteuerRechner
@@ -107,6 +108,63 @@ def test_bav_endkapital(bav, profil):
     assert kapital > 0.0
 
 
+def test_bav_startkapital_datum_verschiebt_nicht_den_beitragsbeginn(profil):
+    parameter = {
+        "start_datum": "2025-12-01",
+        "monatlicher_beitrag_mitarbeiter": 200.0,
+        "arbeitgeber_zuschuss_prozent": 15.0,
+        "erwartete_rendite_prozent": 5.0,
+        "kostenquote_prozent": 1.03,
+        "abgaben_typ": "bav",
+    }
+    ohne_startkapital = BetriebsrentebAV(**parameter)
+    mit_startkapital = BetriebsrentebAV(
+        **parameter,
+        startkapital=18_000.0,
+        startkapital_datum="2026-09-01",
+    )
+
+    monatlicher_zins = (1 + (5.0 - 1.03) / 100) ** (1 / 12) - 1
+    monate_startkapital = profil.berechne_monate_fuer_zeitraum("2026-09-01")
+    erwartetes_startkapital = 18_000.0 * (1 + monatlicher_zins) ** monate_startkapital
+
+    assert mit_startkapital.berechne_endkapital_nominal(profil) == pytest.approx(
+        ohne_startkapital.berechne_endkapital_nominal(profil)
+        + erwartetes_startkapital
+    )
+
+
+def test_bav_projektion_zeigt_beitraege_vor_startkapital_datum(
+    profil,
+    steuer_rechner,
+):
+    profil = replace(profil, renteneintrittsdatum="2027-06-01")
+    bav = BetriebsrentebAV(
+        start_datum="2025-12-01",
+        monatlicher_beitrag_mitarbeiter=200.0,
+        arbeitgeber_zuschuss_prozent=15.0,
+        erwartete_rendite_prozent=5.0,
+        kostenquote_prozent=1.03,
+        startkapital=18_000.0,
+        startkapital_datum="2026-09-01",
+    )
+    aggregator = RentenAggregator(profil, steuer_rechner)
+    aggregator.produkt_hinzufuegen(bav)
+    projektion = aggregator.berechne_monatliche_projektion()
+
+    kapital_vor_startkapital = projektion.loc[
+        projektion["datum"] == datetime(2026, 5, 1),
+        "kapital",
+    ].iloc[0]
+    kapital_am_startkapital_datum = projektion.loc[
+        projektion["datum"] == datetime(2026, 9, 1),
+        "kapital",
+    ].iloc[0]
+
+    assert 0 < kapital_vor_startkapital < bav.startkapital
+    assert kapital_am_startkapital_datum > bav.startkapital
+
+
 def test_av_depot_endkapital(av_depot, profil):
     kapital = av_depot.berechne_endkapital_nominal(profil)
     assert kapital > 0.0
@@ -191,6 +249,29 @@ def test_av_depot_berufseinsteigerbonus_einmalig():
 def test_etf_endkapital(etf_sparplan, profil):
     kapital = etf_sparplan.berechne_endkapital_nominal(profil)
     assert kapital > 0.0
+
+
+def test_etf_standard_entnahme_bei_nullzins(profil):
+    etf = ETFSparplan(
+        start_datum="2025-01-01",
+        monatlicher_sparplan=100.0,
+        entnahme_dauer_monate=120,
+        entnahmezins_p_a=0.0,
+    )
+
+    assert etf.berechne_brutto_nominal(profil, 12_000.0) == 100.0
+
+
+@pytest.mark.parametrize(
+    ("start", "ende", "erwartete_monate"),
+    [
+        ("2025-01-31", "2025-02-28", 0),
+        ("2025-01-31", "2025-03-01", 1),
+        ("2025-06-01", "2026-06-01", 12),
+    ],
+)
+def test_berechne_monate_zwischen(start, ende, erwartete_monate):
+    assert NutzerProfil.berechne_monate_zwischen(start, ende) == erwartete_monate
 
 
 def test_jahresparameter_2027():

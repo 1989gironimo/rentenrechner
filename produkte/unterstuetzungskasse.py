@@ -51,16 +51,11 @@ class Unterstuetzungskasse(RentenProdukt):
         return "Unterstützungskasse (U-Kasse)"
 
     def _berechne_initiale_jahre(self, start_datum: str, beschaeftigungs_start_datum: str) -> int:
-        d_beschaeftigung = datetime.fromisoformat(beschaeftigungs_start_datum)
-        d_start = datetime.fromisoformat(start_datum)
-
-        if d_start < d_beschaeftigung:
-            return 0
-
-        jahre = d_start.year - d_beschaeftigung.year
-        if (d_start.month, d_start.day) < (d_beschaeftigung.month, d_beschaeftigung.day):
-            jahre -= 1
-        return jahre
+        monate = NutzerProfil.berechne_monate_zwischen(
+            beschaeftigungs_start_datum,
+            start_datum,
+        )
+        return monate // 12
 
     def _hole_beitraege_fuer_jahre(self, jahre: int) -> tuple:
         eigenbeitrag = 50.0
@@ -81,14 +76,19 @@ class Unterstuetzungskasse(RentenProdukt):
         eigen, ag = self._hole_aktuelle_beitraege()
         return eigen + ag
 
-    def berechne_monatliche_netto_eigenleistung(self, profil: NutzerProfil, steuer_rechner: SteuerRechner, datum=None) -> float:
-        if datum is None:
+    def berechne_monatliche_netto_eigenleistung(
+        self,
+        profil: NutzerProfil,
+        steuer_rechner: SteuerRechner,
+        aktueller_monat: datetime | None = None,
+    ) -> float:
+        if aktueller_monat is None:
             jahre = self.jahre_beschaeftigung_bisher
         else:
-            start_dt = datetime.fromisoformat(self.start_datum)
-            monate = (datum.year - start_dt.year) * 12 + (datum.month - start_dt.month)
-            if datum.day < start_dt.day:
-                monate -= 1
+            monate = profil.berechne_monate_zwischen(
+                self.start_datum,
+                aktueller_monat,
+            )
             jahre_seit_start = max(0, monate // 12)
             jahre = self.jahre_beschaeftigung_bisher + jahre_seit_start
 
@@ -103,9 +103,7 @@ class Unterstuetzungskasse(RentenProdukt):
         if aktueller_monat < start_dt:
             return 0.0, 0.0, 0.0, 0.0
 
-        monate = (aktueller_monat.year - start_dt.year) * 12 + (aktueller_monat.month - start_dt.month)
-        if aktueller_monat.day < start_dt.day:
-            monate -= 1
+        monate = profil.berechne_monate_zwischen(start_dt, aktueller_monat)
         jahre_seit_start = max(0, monate // 12)
 
         jahre = self.jahre_beschaeftigung_bisher + jahre_seit_start
@@ -141,47 +139,26 @@ class Unterstuetzungskasse(RentenProdukt):
         if monate <= 0:
             return self.startkapital
 
-        netto_rendite_p_a = max(0.0, self.erwartete_rendite_prozent - self.kosten_renditeminderung_prozent)
-        monatlicher_zins = (1 + netto_rendite_p_a / 100) ** (1 / 12) - 1
+        netto_rendite_p_a = max(
+            0.0,
+            self.erwartete_rendite_prozent - self.kosten_renditeminderung_prozent,
+        )
+        monatlicher_zins = self._monatlicher_zins(netto_rendite_p_a)
 
-        kapital = self.startkapital
-        aktuelle_jahre = self.jahre_beschaeftigung_bisher
+        def monatliche_beitraege():
+            for monat_index in range(int(monate)):
+                jahre = self.jahre_beschaeftigung_bisher + monat_index // 12
+                eigen, ag = self._hole_beitraege_fuer_jahre(jahre)
+                brutto_beitrag = eigen + ag
+                kosten = (
+                    brutto_beitrag * (self.kosten_beitrag_prozent / 100.0)
+                    + self.fixe_verwaltungskosten_monat
+                )
+                yield max(0.0, brutto_beitrag - kosten)
 
-        for m in range(1, int(monate) + 1):
-            if m > 1 and (m - 1) % 12 == 0:
-                aktuelle_jahre += 1
-
-            eigen, ag = self._hole_beitraege_fuer_jahre(aktuelle_jahre)
-            brutto_monats_beitrag = eigen + ag
-
-            beitragskosten_prozentual = brutto_monats_beitrag * (self.kosten_beitrag_prozent / 100.0)
-            gesamt_monats_kosten = beitragskosten_prozentual + self.fixe_verwaltungskosten_monat
-
-            netto_monats_beitrag = max(0.0, brutto_monats_beitrag - gesamt_monats_kosten)
-
-            kapital = (kapital * (1 + monatlicher_zins)) + netto_monats_beitrag
-
+        kapital = self._kapitalisiere_monatliche_beitraege(
+            self.startkapital,
+            monatlicher_zins,
+            monatliche_beitraege(),
+        )
         return max(0.0, kapital)
-
-    def berechne_brutto_nominal(self, profil: NutzerProfil, endkapital: float = None) -> float:
-        if endkapital is None:
-            endkapital = self.berechne_endkapital_nominal(profil)
-        if endkapital <= 0:
-            return 0.0
-
-        renten_monate = self.entnahme_dauer_monate
-        renten_zins = (1 + self.entnahmezins_p_a / 100 / 12) - 1
-
-        if renten_zins == 0:
-            return endkapital / renten_monate
-
-        return endkapital * (renten_zins * (1 + renten_zins)**renten_monate) / ((1 + renten_zins)**renten_monate - 1)
-
-    def berechne_netto_nominal(
-        self,
-        profil: NutzerProfil,
-        steuer_rechner: SteuerRechner,
-        endkapital: float = None,
-    ) -> float:
-        brutto = self.berechne_brutto_nominal(profil, endkapital)
-        return steuer_rechner.berechne_netto_aus_brutto(brutto, self.abgaben_typ)

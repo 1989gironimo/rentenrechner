@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from core.profil import NutzerProfil
 from core.steuern import SteuerRechner
@@ -9,6 +9,8 @@ class GesetzlicheRente(RentenProdukt):
     """
     Vereinfachtes GRV-Szenariomodell.
     """
+
+    is_gesetzlich = True
 
     def __init__(
         self,
@@ -149,15 +151,24 @@ class GesetzlicheRente(RentenProdukt):
         self._letztes_detail = details
         return round(details["brutto_rentenbeginn"], 2)
 
-    def berechne_netto_nominal(self, profil: NutzerProfil, steuer_rechner: SteuerRechner, endkapital: float = None) -> float:
-        brutto = self.berechne_brutto_nominal(profil, endkapital)
-        return steuer_rechner.berechne_netto_aus_brutto(brutto, self.abgaben_typ)
-
     def berechne_endkapital_nominal(self, profil: NutzerProfil) -> float:
         return 0.0
 
-    def berechne_monatliche_netto_eigenleistung(self, profil: NutzerProfil, steuer_rechner: SteuerRechner) -> float:
+    def berechne_monatliche_netto_eigenleistung(
+        self,
+        profil: NutzerProfil,
+        steuer_rechner: SteuerRechner,
+        aktueller_monat: datetime | None = None,
+    ) -> float:
         return 0.0
+
+    def berechne_monatliche_details(
+        self,
+        aktueller_monat: datetime,
+        profil: NutzerProfil,
+        steuer_rechner: SteuerRechner,
+    ) -> tuple[float, float, float, float]:
+        return 0.0, 0.0, 0.0, 0.0
 
     def berechne_details(self, profil: NutzerProfil) -> dict:
         details = self._berechne_grv_details(profil)

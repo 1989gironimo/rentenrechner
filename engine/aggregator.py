@@ -1,7 +1,6 @@
 from datetime import datetime
 from dataclasses import replace
-import inspect
-from typing import List
+from typing import Iterable, List
 from core.profil import NutzerProfil
 from core.steuern import SteuerRechner
 from produkte.renten_basis import RentenProdukt
@@ -15,10 +14,16 @@ class RentenAggregator:
     def produkt_hinzufuegen(self, produkt: RentenProdukt):
         self.produkte.append(produkt)
 
-    def _berechne_monatliche_sparbelastung_am_ende(self, produkt: RentenProdukt) -> float:
-        if hasattr(produkt, "berechne_monatliche_sparbelastung_am_ende"):
-            return produkt.berechne_monatliche_sparbelastung_am_ende(self.profil, self.steuer_rechner)
-        return produkt.berechne_monatliche_netto_eigenleistung(self.profil, self.steuer_rechner)
+    def berechne_gesamt_endkapital_nominal(
+        self,
+        endkapital_werte: Iterable[float] | None = None,
+    ) -> float:
+        if endkapital_werte is None:
+            endkapital_werte = (
+                produkt.berechne_endkapital_nominal(self.profil)
+                for produkt in self.produkte
+            )
+        return sum(endkapital_werte)
 
     def _produkt_ist_heute_aktiv(self, produkt: RentenProdukt, heute: datetime) -> bool:
         start_datum = getattr(produkt, "start_datum", None)
@@ -96,8 +101,7 @@ class RentenAggregator:
         # Nur kapitalbildende Produkte (GRV ausschliessen)
         produkte = [
             p for p in self.produkte
-            if "Gesetzliche Rentenversicherung" not in p.name()
-            and not getattr(p, "is_gesetzlich", False)
+            if not p.is_gesetzlich
         ]
 
         cols = [
@@ -112,8 +116,15 @@ class RentenAggregator:
         # Globales Startdatum (fruehestes Produktstart)
         start_daten = []
         for p in produkte:
-            sd = getattr(p, "start_datum", None)
-            if sd:
+            produkt_start = getattr(p, "start_datum", None)
+            startkapital_start = (
+                getattr(p, "startkapital_datum", None)
+                if getattr(p, "startkapital", 0.0) > 0
+                else None
+            )
+            for sd in (produkt_start, startkapital_start):
+                if not sd:
+                    continue
                 try:
                     start_daten.append(datetime.fromisoformat(sd))
                 except (ValueError, TypeError):
@@ -124,10 +135,9 @@ class RentenAggregator:
 
         global_start = min(start_daten)
         rente = datetime.strptime(self.profil.renteneintrittsdatum, "%Y-%m-%d")
-        gesamt_monate = max(
-            0,
-            (rente.year - global_start.year) * 12
-            + (rente.month - global_start.month),
+        gesamt_monate = NutzerProfil.berechne_monate_zwischen(
+            global_start,
+            rente,
         )
 
         produkt_daten = []
@@ -181,7 +191,7 @@ class RentenAggregator:
 
                 if (
                     aktueller_monat >= p_dict["start"]
-                    and aktueller_monat >= p_dict["startkapital_datum"]
+                    or aktueller_monat >= p_dict["startkapital_datum"]
                 ):
                     kapital = p_dict["objekt"].berechne_endkapital_nominal(
                         profil_zum_monat,
@@ -226,18 +236,20 @@ class RentenAggregator:
 
         gesamte_rente_netto_kaufkraft = 0.0
         gesamte_netto_eigenleistung = 0.0
-        gesamt_kapital_zum_renteneintritt = 0.0
         anteile = []
 
         produkt_rohwerte = []
         for produkt in self.produkte:
             endkapital = produkt.berechne_endkapital_nominal(self.profil)
-            brutto_methode = produkt.berechne_brutto_nominal
-            if len(inspect.signature(brutto_methode).parameters) >= 2:
-                brutto_nominal = brutto_methode(self.profil, endkapital)
-            else:
-                brutto_nominal = brutto_methode(self.profil)
+            brutto_nominal = produkt.berechne_brutto_nominal(
+                self.profil,
+                endkapital,
+            )
             produkt_rohwerte.append((produkt, endkapital, brutto_nominal))
+
+        gesamt_kapital_zum_renteneintritt = self.berechne_gesamt_endkapital_nominal(
+            endkapital for _, endkapital, _ in produkt_rohwerte
+        )
 
         renten_rohwerte = [
             (
@@ -255,11 +267,12 @@ class RentenAggregator:
             )
         )
         netto_werte = {}
-        for produkt, _, brutto in produkt_rohwerte:
+        for produkt, endkapital, brutto in produkt_rohwerte:
             if getattr(produkt, "abgaben_typ", "unbekannt") == "etf":
                 netto_werte[id(produkt)] = produkt.berechne_netto_nominal(
                     self.profil,
                     self.steuer_rechner,
+                    endkapital,
                 )
             else:
                 netto_werte[id(produkt)] = next(gemeinsame_netto)
@@ -279,7 +292,6 @@ class RentenAggregator:
             )
             gesamte_netto_eigenleistung += netto_eigenleistung_start
             gesamte_rente_netto_kaufkraft += netto_heute
-            gesamt_kapital_zum_renteneintritt += endkapital
             anteile.append((produkt.name(), netto_heute))
 
             print(f"🔹 Baustein: {produkt.name()}")
@@ -366,7 +378,10 @@ class RentenAggregator:
         endbelastung = 0.0
         if self.produkte:
             for produkt in self.produkte:
-                endbelastung += self._berechne_monatliche_sparbelastung_am_ende(produkt)
+                endbelastung += produkt.berechne_monatliche_sparbelastung_am_ende(
+                    self.profil,
+                    self.steuer_rechner,
+                )
         print(f"GESAMTE MONATLICHE SPARBELASTUNG (Ende): {endbelastung:7.2f} € / Monat")
 
         print(f"GESAMTE RENTE (Kaufkraft heute):          {gesamte_rente_netto_kaufkraft:7.2f} € / Monat")

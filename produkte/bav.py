@@ -59,14 +59,19 @@ class BetriebsrentebAV(RentenProdukt):
         zuschuss = beitrag * (self.arbeitgeber_zuschuss_prozent / 100)
         return beitrag + zuschuss
 
-    def berechne_monatliche_netto_eigenleistung(self, profil: NutzerProfil, steuer_rechner: SteuerRechner, datum=None) -> float:
-        if datum is None:
+    def berechne_monatliche_netto_eigenleistung(
+        self,
+        profil: NutzerProfil,
+        steuer_rechner: SteuerRechner,
+        aktueller_monat: datetime | None = None,
+    ) -> float:
+        if aktueller_monat is None:
             jahre_seit_start = 0
         else:
-            start_dt = self._parse_start_datum()
-            monate = (datum.year - start_dt.year) * 12 + (datum.month - start_dt.month)
-            if datum.day < start_dt.day:
-                monate -= 1
+            monate = profil.berechne_monate_zwischen(
+                self._parse_start_datum(),
+                aktueller_monat,
+            )
             jahre_seit_start = max(0, monate // 12)
 
         brutto_beitrag = self._hole_beitrag_fuer_monat(jahre_seit_start)
@@ -83,9 +88,7 @@ class BetriebsrentebAV(RentenProdukt):
         if aktueller_monat < start_dt:
             return 0.0, 0.0, 0.0, 0.0
 
-        monate = (aktueller_monat.year - start_dt.year) * 12 + (aktueller_monat.month - start_dt.month)
-        if aktueller_monat.day < start_dt.day:
-            monate -= 1
+        monate = profil.berechne_monate_zwischen(start_dt, aktueller_monat)
         jahre_seit_start = max(0, monate // 12)
 
         brutto_beitrag = self._hole_beitrag_fuer_monat(jahre_seit_start)
@@ -117,79 +120,39 @@ class BetriebsrentebAV(RentenProdukt):
 
     def berechne_endkapital_nominal(self, profil: NutzerProfil) -> float:
         netto_rendite_p_a = self.erwartete_rendite_prozent - self.kostenquote_prozent
-        monatlicher_zins = (1 + netto_rendite_p_a / 100) ** (1 / 12) - 1
+        monatlicher_zins = self._monatlicher_zins(netto_rendite_p_a)
 
-        beitrags_start = self.start_datum
-        if self.startkapital_datum and self.startkapital_datum > beitrags_start:
-            beitrags_start = self.startkapital_datum
-        monate_sparen = profil.berechne_monate_fuer_zeitraum(beitrags_start)
-        if monate_sparen <= 0:
-            return self.startkapital
+        monate_sparen = profil.berechne_monate_fuer_zeitraum(self.start_datum)
+        def monatliche_beitraege():
+            for monat_index in range(monate_sparen):
+                jahr = monat_index // 12
+                basis_beitrag = self._hole_beitrag_fuer_monat(jahr)
+                if self.dynamik_prozent > 0.0 and jahr > 0:
+                    basis_beitrag *= (1 + self.dynamik_prozent / 100) ** jahr
+                yield basis_beitrag * (
+                    1 + self.arbeitgeber_zuschuss_prozent / 100
+                )
 
-        volle_jahre = int(monate_sparen // 12)
-        rest_monate = int(monate_sparen % 12)
-
-        kapital_laufend = 0.0
-
-        for jahr in range(volle_jahre):
-            basis_beitrag = self._hole_beitrag_fuer_monat(jahr)
-
-            if self.dynamik_prozent > 0.0 and jahr > 0:
-                basis_beitrag = basis_beitrag * (1 + self.dynamik_prozent / 100) ** jahr
-
-            ag_zuschuss = basis_beitrag * (self.arbeitgeber_zuschuss_prozent / 100)
-            monatlicher_gesamtbeitrag = basis_beitrag + ag_zuschuss
-
-            for _ in range(12):
-                kapital_laufend = (kapital_laufend * (1 + monatlicher_zins)) + monatlicher_gesamtbeitrag
-
-        if rest_monate > 0:
-            aktuelles_jahr = volle_jahre
-            basis_beitrag = self._hole_beitrag_fuer_monat(aktuelles_jahr)
-            if self.dynamik_prozent > 0.0 and aktuelles_jahr > 0:
-                basis_beitrag = basis_beitrag * (1 + self.dynamik_prozent / 100) ** aktuelles_jahr
-
-            ag_zuschuss = basis_beitrag * (self.arbeitgeber_zuschuss_prozent / 100)
-            monatlicher_gesamtbeitrag = basis_beitrag + ag_zuschuss
-
-            for _ in range(rest_monate):
-                kapital_laufend = (kapital_laufend * (1 + monatlicher_zins)) + monatlicher_gesamtbeitrag
-
-        endkapital_sparen = kapital_laufend
+        endkapital_sparen = self._kapitalisiere_monatliche_beitraege(
+            0.0,
+            monatlicher_zins,
+            monatliche_beitraege(),
+        )
 
         endkapital_start = 0.0
         if self.startkapital > 0:
-            if self.startkapital_datum:
-                monate_startkapital = profil.berechne_monate_fuer_zeitraum(self.startkapital_datum)
-            else:
-                monate_startkapital = monate_sparen
-
-            if monate_startkapital > 0:
-                endkapital_start = self.startkapital * ((1 + monatlicher_zins) ** monate_startkapital)
-            else:
-                endkapital_start = self.startkapital
+            startkapital_start = self.startkapital_datum or self.start_datum
+            startkapital_start_datum = datetime.fromisoformat(startkapital_start).date()
+            renteneintritt = profil._renteneintrittsdatum_obj
+            if startkapital_start_datum <= renteneintritt:
+                monate_startkapital = profil.berechne_monate_zwischen(
+                    startkapital_start_datum,
+                    renteneintritt,
+                )
+                endkapital_start = self._kapitalisiere_monatliche_beitraege(
+                    self.startkapital,
+                    monatlicher_zins,
+                    (0.0 for _ in range(monate_startkapital)),
+                )
 
         return endkapital_start + endkapital_sparen
-
-    def berechne_brutto_nominal(self, profil: NutzerProfil, endkapital: float = None) -> float:
-        if endkapital is None:
-            endkapital = self.berechne_endkapital_nominal(profil)
-        if endkapital <= 0:
-            return 0.0
-
-        renten_monate = self.entnahme_dauer_monate
-        renten_zins = (1 + self.entnahmezins_p_a / 100 / 12) - 1
-
-        if renten_zins == 0:
-            return endkapital / renten_monate
-
-        return endkapital * (renten_zins * (1 + renten_zins)**renten_monate) / ((1 + renten_zins)**renten_monate - 1)
-
-    def berechne_netto_nominal(
-        self,
-        profil: NutzerProfil,
-        steuer_rechner: SteuerRechner,
-        endkapital: float = None,
-    ) -> float:
-        brutto = self.berechne_brutto_nominal(profil, endkapital)
-        return steuer_rechner.berechne_netto_aus_brutto(brutto, self.abgaben_typ)

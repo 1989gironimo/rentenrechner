@@ -33,30 +33,15 @@ class ETFSparplan(RentenProdukt):
             return self.startkapital
 
         netto_rendite_p_a = self.erwartete_rendite_prozent - self.kostenquote_prozent
-        monatlicher_zins = (1 + netto_rendite_p_a / 100) ** (1 / 12) - 1
-
-        endkapital_start = self.startkapital * ((1 + monatlicher_zins) ** monate)
-
-        if monatlicher_zins == 0:
-            endkapital_sparen = self.monatlicher_sparplan * monate
-        else:
-            endkapital_sparen = self.monatlicher_sparplan * (((1 + monatlicher_zins) ** monate - 1) / monatlicher_zins)
-
-        return endkapital_start + endkapital_sparen
-
-    def berechne_brutto_nominal(self, profil: NutzerProfil, endkapital: float = None) -> float:
-        if endkapital is None:
-            endkapital = self.berechne_endkapital_nominal(profil)
-        if endkapital <= 0:
-            return 0.0
-
-        renten_monate = self.entnahme_dauer_monate
-        renten_zins = (1 + self.entnahmezins_p_a / 100 / 12) - 1
-
-        if renten_zins == 0:
-            return endkapital / renten_monate
-
-        return endkapital * (renten_zins * (1 + renten_zins)**renten_monate) / ((1 + renten_zins)**renten_monate - 1)
+        monatlicher_zins = self._monatlicher_zins(netto_rendite_p_a)
+        monatliche_beitraege = (
+            self.monatlicher_sparplan for _ in range(monate)
+        )
+        return self._kapitalisiere_monatliche_beitraege(
+            self.startkapital,
+            monatlicher_zins,
+            monatliche_beitraege,
+        )
 
     def berechne_netto_nominal(
         self,
@@ -64,8 +49,12 @@ class ETFSparplan(RentenProdukt):
         steuer_rechner: SteuerRechner,
         endkapital: float = None,
     ) -> float:
-        brutto = self.berechne_brutto_nominal(profil, endkapital)
-        kapital = self.berechne_endkapital_nominal(profil) if endkapital is None else endkapital
+        kapital = (
+            self.berechne_endkapital_nominal(profil)
+            if endkapital is None
+            else endkapital
+        )
+        brutto = self.berechne_brutto_nominal(profil, kapital)
         anschaffungskosten = self.startkapital + (
             self.monatlicher_sparplan
             * profil.berechne_monate_fuer_zeitraum(self.start_datum)
@@ -136,6 +125,6 @@ class ETFSparplan(RentenProdukt):
         self,
         profil: NutzerProfil,
         steuer_rechner: SteuerRechner,
-        aktueller_monat: datetime = None,
+        aktueller_monat: datetime | None = None,
     ) -> float:
         return self.monatlicher_sparplan
