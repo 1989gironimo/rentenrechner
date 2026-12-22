@@ -8,8 +8,12 @@ from core.steuern import SteuerRechner
 
 
 AV_SUBSIDIZED_CAP = 1800.0
-KINDERZULAGE_PRO_KIND = 300.0
-MIN_BEITRAG_KINDERZULAGE = 300.0
+AV_MIN_ANNUAL_CONTRIBUTION = 120.0
+AV_FIRST_GRANT_LIMIT = 360.0
+AV_FIRST_GRANT_RATE = 0.50
+AV_SECOND_GRANT_RATE = 0.25
+AV_CHILD_GRANT_RATE = 1.0
+AV_CHILD_GRANT_MAX_PER_CHILD = 300.0
 BERUFSEINSTEIGER_BONUS = 200.0
 
 
@@ -63,12 +67,20 @@ class AltersvorsorgeDepot(RentenProdukt):
         jahr_index: int,
         profil: NutzerProfil,
     ) -> float:
+        if jahres_beitrag < AV_MIN_ANNUAL_CONTRIBUTION:
+            return 0.0
+
         gefoerderter_beitrag = min(jahres_beitrag, AV_SUBSIDIZED_CAP)
 
-        grundzulage = min(gefoerderter_beitrag, 360.0) * 0.50
+        grundzulage = min(
+            gefoerderter_beitrag,
+            AV_FIRST_GRANT_LIMIT,
+        ) * AV_FIRST_GRANT_RATE
 
-        if gefoerderter_beitrag > 360.0:
-            grundzulage += (gefoerderter_beitrag - 360.0) * 0.25
+        if gefoerderter_beitrag > AV_FIRST_GRANT_LIMIT:
+            grundzulage += (
+                gefoerderter_beitrag - AV_FIRST_GRANT_LIMIT
+            ) * AV_SECOND_GRANT_RATE
 
         if jahr_index == 0 and self._alter_zum_start(profil) < 25:
             grundzulage += BERUFSEINSTEIGER_BONUS
@@ -81,17 +93,22 @@ class AltersvorsorgeDepot(RentenProdukt):
         kalenderjahr: int,
         profil: NutzerProfil,
     ) -> float:
-        if jahres_beitrag < MIN_BEITRAG_KINDERZULAGE:
+        if jahres_beitrag < AV_MIN_ANNUAL_CONTRIBUTION:
             return 0.0
+
+        zulage_pro_kind = min(
+            jahres_beitrag,
+            AV_CHILD_GRANT_MAX_PER_CHILD,
+        ) * AV_CHILD_GRANT_RATE
 
         if profil.kindergeburtsjahre:
             return sum(
-                KINDERZULAGE_PRO_KIND
+                zulage_pro_kind
                 for geburt in profil.kindergeburtsjahre
                 if 0 <= kalenderjahr - geburt < 18
             )
 
-        return profil.anzahl_kinder * KINDERZULAGE_PRO_KIND
+        return profil.anzahl_kinder * zulage_pro_kind
 
     def _berechne_jahrliche_zulage(
         self,

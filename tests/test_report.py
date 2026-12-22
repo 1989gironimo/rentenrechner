@@ -7,6 +7,7 @@ from produkte.gesetzliche_rente import GesetzlicheRente
 from produkte.bav import BetriebsrentebAV
 from produkte.altersvorsorgedepot import AltersvorsorgeDepot
 from produkte.etf_sparplan import ETFSparplan
+from core.jahresparameter import jahresparameter
 
 
 @pytest.fixture
@@ -116,9 +117,100 @@ def test_av_depot_foerderung_mit_kind(av_depot, profil):
     assert foerderung > 0.0
 
 
+@pytest.mark.parametrize(
+    ("monatlicher_beitrag", "erwartete_grundzulage"),
+    [
+        (9.0, 0.0),
+        (10.0, 5.0),
+        (30.0, 15.0),
+        (150.0, 45.0),
+    ],
+)
+def test_av_depot_beitragsproportionale_grundzulage(
+    monatlicher_beitrag,
+    erwartete_grundzulage,
+):
+    profil = NutzerProfil(
+        geburtsdatum="1990-01-01",
+        renteneintrittsdatum="2057-01-01",
+        wunschrente_heutige_kaufkraft=3000.0,
+        aktuelles_brutto_monat=4500.0,
+        anzahl_kinder=0,
+    )
+    depot = AltersvorsorgeDepot(
+        start_datum="2027-01-01",
+        monatlicher_eigenbeitrag=monatlicher_beitrag,
+    )
+    monatliche_foerderung = depot.berechne_monatliche_foerderung(profil)
+    assert monatliche_foerderung == pytest.approx(erwartete_grundzulage)
+
+
+def test_av_depot_kinderzulage_ist_beitragsproportional():
+    profil = NutzerProfil(
+        geburtsdatum="1990-01-01",
+        renteneintrittsdatum="2057-01-01",
+        wunschrente_heutige_kaufkraft=3000.0,
+        aktuelles_brutto_monat=4500.0,
+        anzahl_kinder=1,
+        kindergeburtsjahre=[2025],
+    )
+    depot = AltersvorsorgeDepot(
+        start_datum="2027-01-01",
+        monatlicher_eigenbeitrag=10.0,
+    )
+    assert depot._berechne_kinderzulage(
+        jahres_beitrag=120.0,
+        kalenderjahr=2027,
+        profil=profil,
+    ) == 120.0
+
+
+def test_av_depot_berufseinsteigerbonus_einmalig():
+    profil = NutzerProfil(
+        geburtsdatum="2003-01-01",
+        renteneintrittsdatum="2068-01-01",
+        wunschrente_heutige_kaufkraft=3000.0,
+        aktuelles_brutto_monat=4500.0,
+    )
+    depot = AltersvorsorgeDepot(
+        start_datum="2027-01-01",
+        monatlicher_eigenbeitrag=10.0,
+    )
+    assert depot._berechne_grundzulage(
+        jahres_beitrag=120.0,
+        jahr_index=0,
+        profil=profil,
+    ) == 260.0
+    assert depot._berechne_grundzulage(
+        jahres_beitrag=120.0,
+        jahr_index=1,
+        profil=profil,
+    ) == 60.0
+
+
 def test_etf_endkapital(etf_sparplan, profil):
     kapital = etf_sparplan.berechne_endkapital_nominal(profil)
     assert kapital > 0.0
+
+
+def test_jahresparameter_2027():
+    p = jahresparameter(2027)
+    assert p.kv_bbg_monat == 6375.00
+    assert p.rv_bbg_monat == 8850.00
+    assert p.alv_bbg_monat == 8850.00
+    assert p.est_grundfreibetrag == 12564.0
+    assert p.est_zone3_grenze == 70600.0
+    assert p.est_zone4_grenze == 249999.0
+    assert p.est_zone5_grenze == 279999.0
+    assert p.est_tarif_entwurf_2027 is True
+
+
+def test_einkommensteuer_2027_tarif():
+    steuer = SteuerRechner()
+    assert steuer.berechne_einkommensteuer(12564, 2027) == 0.0
+    assert steuer.berechne_einkommensteuer(300000, 2027) > (
+        steuer.berechne_einkommensteuer(279999, 2027)
+    )
 
 
 def test_aggregator_report(aggregator, gesetzliche_rente, bav, av_depot, etf_sparplan):

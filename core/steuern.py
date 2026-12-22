@@ -38,13 +38,22 @@ class SteuerRechner:
             return 0.0
         if zve <= p.est_zone2_grenze:
             y = (zve - p.est_grundfreibetrag) / 10000
-            return (914.51 * y + 1400) * y
+            return (p.est_zone2_a * y + p.est_zone2_b) * y
         if zve <= p.est_zone3_grenze:
             z = (zve - p.est_zone2_grenze) / 10000
-            return (173.10 * z + 2397) * z + 1034.87
+            return (p.est_zone3_a * z + p.est_zone3_b) * z + p.est_zone3_c
+        # 2027 fuehrt eine neue 45-%-Stufe ab 250.000 EUR und eine
+        # 47-%-Stufe ab 280.000 EUR ein. Weitere Tarifstufen muessen
+        # in Jahresparameter und diesem Verzweigungsblock gepflegt werden.
+        if p.est_tarif_entwurf_2027:
+            if zve <= p.est_zone4_grenze:
+                return 0.42 * zve - p.est_zone4_intercept
+            if zve <= p.est_zone5_grenze:
+                return 0.45 * zve - p.est_zone5_intercept
+            return 0.47 * zve - p.est_zone6_intercept
         if zve <= p.est_zone4_grenze:
-            return 0.42 * zve - 11135.63
-        return 0.45 * zve - 19470.38
+            return 0.42 * zve - p.est_zone4_intercept
+        return 0.45 * zve - p.est_zone5_intercept
 
     def berechne_grenzsteuer(self, amount: float, zve: float) -> float:
         if amount <= 0:

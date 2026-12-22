@@ -481,9 +481,9 @@ Modelliert die Fortschreibung eines vorhandenen bzw. konfigurierten Rentenanspru
     "aktuelle_rentenansprueche": 1000.0,
     "rentenanpassung_prozent": 1.5,
     "abgaben_typ": "gesetzlich",
-    "aktueller_rentenwert": 42.52,
-    "durchschnittsentgelt": 51944.0,
-    "rv_bbg_jahr": 101400.0
+    "aktueller_rentenwert": 40.0,
+    "durchschnittsentgelt": 50000.0,
+    "rv_bbg_jahr": 100000.0
   }
 }
 ```
@@ -565,7 +565,16 @@ Beispiel:
 }
 ```
 
-Die Förderlogik ist Bestandteil des Modells und sollte bei Änderungen der gesetzlichen Rahmenbedingungen überprüft werden.
+Das Modell bildet eine beitragsproportionale staatliche Förderung ab.
+Die zulagebeziehenden Anteile, Mindestbeiträge, Altersgrenzen und
+Kinderregelungen werden in der Produktlogik bzw. in den Jahresparametern
+konfiguriert beziehungsweise gepflegt. Die konkrete Höhe hängt vom
+jeweiligen Förderjahr und den gesetzlichen Rahmenbedingungen ab.
+
+Jahresspezifische Werte zu Beitragsbemessungsgrenzen, Sozialversicherungs-
+beiträgen, Rentenwerten, Freibeträgen und Einkommensteuertarifen werden
+zentral verwaltet. Noch nicht abschließend feststehende Regelungen werden
+transparent als Entwürfe oder Modellannahmen gekennzeichnet.
 
 ---
 
@@ -890,6 +899,11 @@ Sie ist nicht mit einer lebenslangen Versicherungsrente oder einer garantierten 
 ## Datenquellen und Aktualisierung
 
 Gesetzliche Parameter sollten im Projekt nachvollziehbar und regelmäßig aktualisiert werden.
+
+Die technische Pflegeanleitung steht in der Moduldokumentation von
+[`core/jahresparameter.py`](core/jahresparameter.py).
+Für ein neues Jahr ist dort ein eigener `PARAMETER_20xx`-Block anzulegen;
+Folgejahre dürfen nicht stillschweigend aus dem letzten Jahr fortgeschrieben werden.
 
 Dazu gehören insbesondere:
 
