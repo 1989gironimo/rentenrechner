@@ -24,7 +24,7 @@ Ein neues Jahr wird hier nicht durch pauschales Fortschreiben versteckt:
    hinzufuegen. Nicht den vorherigen Block allgemein fortschreiben:
    Folgejahre sollen nur explizit als Modellannahme gekennzeichnet werden.
 5. Falls sich die Einkommensteuertarifstruktur ändert, berechne_
-   einkommensteuer() in core/steuern.py erweitern. Die neuen Grenzwerte
+   einkommensteuer() in domain/steuer_rechner.py erweitern. Die neuen Grenzwerte
    gehoeren in est_zone2_grenze bis est_zone6_intercept; eine neue Tarifstufe
    braucht einen neuen Koeffizienten bzw. Abfangwert und einen Test.
 6. tests/test_report.py um konkrete Grenzwerte und mindestens einen Steuer-

@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 
 from ui.produkt_registry import PRODUKTE
-from utils.config import _get_toggle_map
+from ui.config_state import _get_toggle_map
 
 
 def _serialize_value(value):

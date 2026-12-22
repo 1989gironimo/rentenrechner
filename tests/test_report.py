@@ -1,14 +1,15 @@
 import pytest
 from dataclasses import replace
 from datetime import datetime
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
-from engine.aggregator import RentenAggregator
-from produkte.gesetzliche_rente import GesetzlicheRente
-from produkte.bav import BetriebsrentebAV
-from produkte.altersvorsorgedepot import AltersvorsorgeDepot
-from produkte.etf_sparplan import ETFSparplan
-from core.jahresparameter import jahresparameter
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
+from application.renten_projektion import RentenProjektion
+from domain.produkte.gesetzliche_rente import GesetzlicheRente
+from domain.produkte.betriebliche_altersvorsorge import BetriebsrentebAV
+from domain.produkte.altersvorsorgedepot import AltersvorsorgeDepot
+from domain.produkte.etf_sparplan import ETFSparplan
+from domain.jahresparameter import jahresparameter
+from presentation.renten_report import generiere_renten_report
 
 
 @pytest.fixture
@@ -39,8 +40,8 @@ def steuer_rechner():
 
 
 @pytest.fixture
-def aggregator(profil, steuer_rechner):
-    return RentenAggregator(profil=profil, steuer_rechner=steuer_rechner)
+def projektion(profil, steuer_rechner):
+    return RentenProjektion(profil=profil, steuer_rechner=steuer_rechner)
 
 
 @pytest.fixture
@@ -148,9 +149,9 @@ def test_bav_projektion_zeigt_beitraege_vor_startkapital_datum(
         startkapital=18_000.0,
         startkapital_datum="2026-09-01",
     )
-    aggregator = RentenAggregator(profil, steuer_rechner)
-    aggregator.produkt_hinzufuegen(bav)
-    projektion = aggregator.berechne_monatliche_projektion()
+    renten_projektion = RentenProjektion(profil, steuer_rechner)
+    renten_projektion.produkt_hinzufuegen(bav)
+    projektion = renten_projektion.berechne_monatliche_projektion()
 
     kapital_vor_startkapital = projektion.loc[
         projektion["datum"] == datetime(2026, 5, 1),
@@ -294,19 +295,19 @@ def test_einkommensteuer_2027_tarif():
     )
 
 
-def test_aggregator_report(aggregator, gesetzliche_rente, bav, av_depot, etf_sparplan):
-    aggregator.produkt_hinzufuegen(gesetzliche_rente)
-    aggregator.produkt_hinzufuegen(bav)
-    aggregator.produkt_hinzufuegen(av_depot)
-    aggregator.produkt_hinzufuegen(etf_sparplan)
-    aggregator.generiere_report()
+def test_renten_report(projektion, gesetzliche_rente, bav, av_depot, etf_sparplan):
+    projektion.produkt_hinzufuegen(gesetzliche_rente)
+    projektion.produkt_hinzufuegen(bav)
+    projektion.produkt_hinzufuegen(av_depot)
+    projektion.produkt_hinzufuegen(etf_sparplan)
+    generiere_renten_report(projektion)
 
 
-def test_csv_export(aggregator, gesetzliche_rente, bav, av_depot, etf_sparplan):
-    from engine.csv_export import CsvExport
-    aggregator.produkt_hinzufuegen(gesetzliche_rente)
-    aggregator.produkt_hinzufuegen(bav)
-    aggregator.produkt_hinzufuegen(av_depot)
-    aggregator.produkt_hinzufuegen(etf_sparplan)
-    export = CsvExport(aggregator=aggregator)
+def test_csv_export(projektion, gesetzliche_rente, bav, av_depot, etf_sparplan):
+    from presentation.csv_export import CsvExport
+    projektion.produkt_hinzufuegen(gesetzliche_rente)
+    projektion.produkt_hinzufuegen(bav)
+    projektion.produkt_hinzufuegen(av_depot)
+    projektion.produkt_hinzufuegen(etf_sparplan)
+    export = CsvExport(projektion=projektion)
     export.exportiere_monatliche_projektion("test_renten_verlauf.csv")

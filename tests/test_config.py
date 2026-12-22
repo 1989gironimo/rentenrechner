@@ -3,12 +3,12 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from main import produkt_soll_aktiviert
-from core.rechner import (
+from application.modellaufbau import (
     erstelle_rechner,
     erstelle_rechner_aus_config,
+    produkt_soll_aktiviert,
 )
-from engine.visualisierung import KapitalVerlauf
+from presentation.kapitalverlauf import KapitalVerlauf
 
 
 class ProduktAktivierungTest(unittest.TestCase):
@@ -70,11 +70,7 @@ class ProduktAktivierungTest(unittest.TestCase):
             config = json.load(datei)
 
         rechner = erstelle_rechner_aus_config(config)
-        verlauf = KapitalVerlauf(
-            rechner.profil,
-            rechner.steuer_rechner,
-            rechner.produkte,
-        ).berechne_verlauf()
+        verlauf = KapitalVerlauf(rechner).berechne_verlauf()
 
         rentenmonat = datetime.strptime(
             rechner.profil.renteneintrittsdatum,

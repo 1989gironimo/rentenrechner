@@ -1,9 +1,9 @@
-from produkte.renten_basis import RentenProdukt
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
+from domain.produkte.produkt_basis import VorsorgeProdukt
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
 from datetime import datetime
 
-class BetriebsrentebAV(RentenProdukt):
+class BetriebsrentebAV(VorsorgeProdukt):
     def __init__(self,
                  start_datum: str,
                  monatlicher_beitrag_mitarbeiter: float = 0.0,

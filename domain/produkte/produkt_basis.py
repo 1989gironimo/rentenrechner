@@ -2,10 +2,11 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Iterable, Tuple
 
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
 
-class RentenProdukt(ABC):
+
+class VorsorgeProdukt(ABC):
     is_gesetzlich: bool = False
 
     @abstractmethod

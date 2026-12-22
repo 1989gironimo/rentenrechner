@@ -87,45 +87,29 @@ Die aktuelle Version enthält folgende Produktarten:
 Vereinfacht läuft die Berechnung folgendermaßen ab:
 
 ```text
-app.py (Streamlit)  /  config.json  /  main.py (CLI)
+app.py (Streamlit)  /  config.json  /  cli.py (CLI)
     │
     ▼
-Nutzerprofil
-    │
-    ├── Inflation
-    ├── Gehaltsentwicklung
-    └── Zielrente
+application/modellaufbau.py
     │
     ▼
-Steuer- und Sozialversicherungslogik
+domain/
     │
-    ├── SteuerRechner
-    └── Sozialversicherung
-    │
-    ▼
-Produktmodule
-    │
-    ├── Gesetzliche Rente
-    ├── bAV
-    ├── Altersvorsorge-Depot
-    ├── Unterstützungskasse
-    ├── ETF-Sparplan
-    └── Aktienrente / Staatsfonds
+    ├── Profil, Steuern, Sozialversicherung, Jahresparameter
+    └── produkte/
     │
     ▼
-RentenAggregator
+application/renten_projektion.py
     │
-    ├── Rentenprojektion
-    ├── Brutto-/Netto-Berechnung
-    └── Rentenreport
-    │
-    └── CSV-Export
-          │
-          ▼
-    renten_verlauf.csv
+presentation/
+    ├── renten_report.py
+    ├── csv_export.py
+    └── kapitalverlauf.py
 ```
 
-Der Einstiegspunkt für die **Web-Oberfläche** ist `app.py`. Für die **Kommandozeile** ist `main.py` zuständig. In beiden Fällen wird das Nutzerprofil erstellt, die Steuerlogik initialisiert und die Produktmodule dynamisch geladen.
+Der Einstiegspunkt für die **Web-Oberfläche** ist `app.py`. Für die
+**Kommandozeile** ist `cli.py` zuständig. Beide verwenden denselben
+Modellaufbau und dieselbe Projektionslogik.
 
 Die eigentliche Projektion erfolgt **monatlich**. Beiträge, Rendite und Kosten werden dabei bis zum Renteneintritt fortgeschrieben. Die konkrete steuerliche und sozialversicherungsrechtliche Behandlung hängt vom jeweiligen Produktmodell und den konfigurierten Parametern ab.
 
@@ -133,82 +117,72 @@ Die eigentliche Projektion erfolgt **monatlich**. Beiträge, Rendite und Kosten 
 
 ## Projektstruktur
 
-## Projektstruktur
-
 ```text
 rentenrechner/
-├── core/
+├── application/
+│   ├── modellaufbau.py
+│   └── renten_projektion.py
+├── domain/
 │   ├── jahresparameter.py
 │   ├── profil.py
 │   ├── sozialversicherung.py
-│   ├── steuern.py
-│   └── ...
-│
-├── engine/
-│   ├── aggregator.py
+│   ├── steuer_rechner.py
+│   └── produkte/
+│       ├── altersvorsorgedepot.py
+│       ├── aktienrente.py
+│       ├── bav.py                     ← Kompatibilität für bestehende Configs
+│       ├── betriebliche_altersvorsorge.py
+│       ├── etf_sparplan.py
+│       ├── gesetzliche_rente.py
+│       ├── produkt_basis.py
+│       └── unterstuetzungskasse.py
+├── presentation/
 │   ├── csv_export.py
-│   └── ...
-│
-├── produkte/
-│   ├── gesetzliche_rente.py
-│   ├── bav.py
-│   ├── altersvorsorgedepot.py
-│   ├── unterstuetzungskasse.py
-│   ├── etf_sparplan.py
-│   ├── aktienrente.py
-│   └── renten_basis.py
-│
+│   ├── kapitalverlauf.py
+│   └── renten_report.py
 ├── ui/
-│   ├── sidebar.py
-│   ├── produkte.py
+│   ├── config_state.py
 │   ├── ergebnis.py
-│   ├── import_config.py
 │   ├── export_config.py
-│   └── produkt_registry.py
-│
-├── utils/
-│   └── config.py
-│
+│   ├── import_config.py
+│   ├── produkt_registry.py
+│   ├── produkte.py
+│   └── sidebar.py
 ├── tests/
-│   └── ...
-│
-├── app.py                 ← Streamlit Web-App (empfohlen)
-├── requirements.txt       ← Python-Abhängigkeiten
-├── config.example.json    ← Beispielkonfiguration für CLI
-├── main.py                ← Kommandozeilen-Einstieg
-├── CONTRIBUTING.md
-├── LICENSE
+├── app.py                 ← Streamlit-Einstieg
+├── cli.py                 ← Kommandozeilen-Einstieg
+├── config.example.json
+├── requirements.txt
 └── README.md
 ```
 
-### `core/`
+### `domain/`
 
-Grundlegende Modelle und Berechnungslogik, unter anderem für:
+Enthält die fachlichen Modelle und Regeln: Nutzerprofil, Jahresparameter,
+Steuern, Sozialversicherung und die konkreten Vorsorgeprodukte. Die
+Domänenschicht ist unabhängig von Streamlit, Kommandozeile und Ausgabeformaten.
 
-* Nutzerprofil
-* Jahresparameter
-* Steuern
-* Sozialversicherung
+### `application/`
 
-### `engine/`
+Setzt die Domänenobjekte zu einem ausführbaren Modell zusammen. `modellaufbau.py`
+übersetzt UI- und Konfigurationseingaben; `renten_projektion.py` orchestriert
+produktübergreifende Kapitalberechnungen und Monatsprojektionen.
 
-Zentrale Simulations-, Aggregations- und Ausgabe-Logik
+### `presentation/`
 
-### `produkte/`
-
-Eigenständige Module für die verschiedenen Vorsorgebausteine
-
-### `tests/`
-
-Automatisierte Tests für die Berechnungslogik und Ausgaben
+Wandelt Berechnungsergebnisse in konkrete Ausgaben um: Textreport, CSV-Datei
+und Kapitalverlaufsdiagramm. Diese Module verwenden die Anwendungsschicht,
+enthalten aber keine eigenen Produktberechnungen.
 
 ### `ui/`
 
-Streamlit-spezifische UI-Komponenten für die Web-App
+Enthält Streamlit-Seiten und UI-spezifischen Zustand, einschließlich Import,
+Export und Produktfeldern. `config_state.py` verwaltet die aus einer
+Konfigurationsdatei übernommenen Werte im Streamlit-Session-State.
 
-### `utils/`
+### `tests/`
 
-Hilfsfunktionen, die von mehreren Modulen genutzt werden
+Automatisierte Tests für Domänenregeln, Projektionen und Ausgabeformate.
 
 ---
 
@@ -265,7 +239,8 @@ Die App öffnet sich automatisch im Browser unter `http://localhost:8501`. Jede 
 
 Die einfachste Möglichkeit, die App öffentlich zugänglich zu machen, ist die **Streamlit Community Cloud**:
 
-1. Stelle sicher, dass `app.py`, `requirements.txt` und alle Module (`core/`, `engine/`, `produkte/`) im Repository vorhanden sind.
+1. Stelle sicher, dass `app.py`, `requirements.txt` sowie die Module unter
+   `application/`, `domain/`, `presentation/` und `ui/` im Repository liegen.
 2. Pushe alles auf GitHub:
 
    ```bash
@@ -280,7 +255,7 @@ Die einfachste Möglichkeit, die App öffentlich zugänglich zu machen, ist die 
 
 Nach ca. 1–2 Minuten ist die App unter einer öffentlichen URL erreichbar (z. B. `https://rentenrechner-xyz123.streamlit.app`). Bei jedem `git push` wird sie automatisch neu deployed.
 
-> **Hinweis:** `config.json` wird von der Web-App nicht benötigt – alle Eingaben erfolgen über das Formular. Die Datei kann trotzdem parallel für den CLI-Workflow (`main.py`) genutzt werden.
+> **Hinweis:** `config.json` wird von der Web-App nicht benötigt – alle Eingaben erfolgen über das Formular. Die Datei kann trotzdem parallel für den CLI-Workflow (`cli.py`) genutzt werden.
 
 ---
 
@@ -306,7 +281,7 @@ cp config.example.json config.json
 `config.json` mit den eigenen Annahmen anpassen und anschließend starten:
 
 ```bash
-python3 main.py
+python3 cli.py
 ```
 
 Nach der Berechnung wird zusätzlich folgende Datei erzeugt:
@@ -426,10 +401,11 @@ Für zukünftige Jahre sind Werte teilweise **Fortschreibungen bzw. Modellannahm
 
 Die Steuerberechnung berücksichtigt unterschiedliche Behandlungswege für rentenähnliche Einkünfte und Kapitalerträge. Insbesondere werden ETF-Erträge getrennt von der gemeinsamen Einkommensteuer der modellierten Rentenbausteine behandelt.
 
-Die CLI und die Streamlit-Oberfläche verwenden denselben gemeinsamen
-Rechner-Kern aus `core/rechner.py`. Profil, Steuerrechner, Produktinstanziierung
-und Aktivierungslogik werden dort zentral aufgebaut. Oberflächen erzeugen keine
-eigenständigen Berechnungsimplementierungen.
+Die CLI und die Streamlit-Oberfläche verwenden denselben Modellaufbau aus
+`application/modellaufbau.py` und dieselbe Projektion aus
+`application/renten_projektion.py`. Textreport, CSV und Diagramm werden separat
+in `presentation/` erzeugt; die Oberflächen enthalten keine eigene
+Berechnungsimplementierung.
 
 ---
 
@@ -448,7 +424,7 @@ Produkte werden als Liste konfiguriert:
 
 ### `modul_name`
 
-Name des Python-Moduls unter `produkte/`.
+Name des Python-Moduls unter `domain/produkte/`.
 
 ### `klassen_name`
 
@@ -747,7 +723,7 @@ Für einen einfachen Einstieg genügt bereits eine Konfiguration mit einem Produ
 Danach reicht:
 
 ```bash
-python3 main.py
+python3 cli.py
 ```
 
 ---
@@ -906,7 +882,7 @@ Sie ist nicht mit einer lebenslangen Versicherungsrente oder einer garantierten 
 Gesetzliche Parameter sollten im Projekt nachvollziehbar und regelmäßig aktualisiert werden.
 
 Die technische Pflegeanleitung steht in der Moduldokumentation von
-[`core/jahresparameter.py`](core/jahresparameter.py).
+[`domain/jahresparameter.py`](domain/jahresparameter.py).
 Für ein neues Jahr ist dort ein eigener `PARAMETER_20xx`-Block anzulegen;
 Folgejahre dürfen nicht stillschweigend aus dem letzten Jahr fortgeschrieben werden.
 
@@ -959,10 +935,15 @@ Die modulare Architektur ermöglicht das Hinzufügen eigener Vorsorgeprodukte.
 
 Ein neues Produkt wird grundsätzlich:
 
-1. als Modul unter `produkte/` angelegt,
+1. als Modul unter `domain/produkte/` angelegt,
 2. als Klasse implementiert,
 3. über `config.json` referenziert und
-4. vom Hauptprogramm dynamisch geladen.
+4. vom Modellaufbau dynamisch geladen.
+
+Für die Streamlit-Eingabemaske muss das Produkt zusätzlich in
+`ui/produkt_registry.py` registriert werden. Die CLI kann ein korrekt
+konfiguriertes Produkt dynamisch laden; die UI-Felder werden nicht automatisch
+aus der Produktklasse abgeleitet.
 
 Beispiel:
 

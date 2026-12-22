@@ -4,8 +4,8 @@ DEFAULT_TEILFREISTELLUNG = 70.0
 SPARER_PAUSCHBETRAG = 1000.0
 
 from datetime import datetime
-from core.jahresparameter import jahresparameter
-from core.sozialversicherung import SozialversicherungsEngine
+from domain.jahresparameter import jahresparameter
+from domain.sozialversicherung import SozialversicherungsBerechnung
 
 
 class SteuerRechner:
@@ -27,7 +27,7 @@ class SteuerRechner:
         self.solidaritaetszuschlag_prozent = solidaritaetszuschlag_prozent
         self.kirchensteuer_prozent = kirchensteuer_prozent
         self.teilfreistellung_prozent = teilfreistellung_prozent
-        self.sozialversicherung = SozialversicherungsEngine(kinderlos=kinderlos)
+        self.sozialversicherung = SozialversicherungsBerechnung(kinderlos=kinderlos)
 
     def berechne_einkommensteuer(self, zve: float, jahr: int = None) -> float:
         if jahr is None:

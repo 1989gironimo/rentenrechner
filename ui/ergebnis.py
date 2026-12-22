@@ -4,15 +4,15 @@ import streamlit as st
 from io import StringIO
 from contextlib import redirect_stdout
 
-from core.rechner import erstelle_rechner
-from engine.aggregator import RentenAggregator
-from engine.visualisierung import KapitalVerlauf
-from engine.csv_export import CsvExport
+from application.modellaufbau import erstelle_rechner
+from presentation.csv_export import CsvExport
+from presentation.kapitalverlauf import KapitalVerlauf
+from presentation.renten_report import generiere_renten_report
 
 
-def _generate_csv(aggregator):
+def _generate_csv(projektion):
     """Erzeugt die monatliche Projektion als CSV-String im Speicher."""
-    return CsvExport(aggregator).erstelle_csv_string()
+    return CsvExport(projektion).erstelle_csv_string()
 
 
 def render_ergebnis(profil_values, produkte_config):
@@ -47,12 +47,9 @@ def render_ergebnis(profil_values, produkte_config):
                 steuer_daten,
                 produkte_config,
             )
-            mein_profil = rechner.profil
-            steuer_rechner = rechner.steuer_rechner
-
             report_buffer = StringIO()
             with redirect_stdout(report_buffer):
-                rechner.generiere_report()
+                generiere_renten_report(rechner)
             report_text = report_buffer.getvalue()
 
             csv_data = _generate_csv(rechner)
@@ -65,7 +62,7 @@ def render_ergebnis(profil_values, produkte_config):
             st.metric("Gesamtes Vermögen zum Renteneintritt", f"{gesamt_kapital:,.2f} €")
 
             st.subheader("📈 Kapitalverlauf")
-            verlauf = KapitalVerlauf(mein_profil, steuer_rechner, rechner.produkte)
+            verlauf = KapitalVerlauf(rechner)
             fig = verlauf.plot_streamlit()
             if fig:
                 st.plotly_chart(fig, width="stretch")

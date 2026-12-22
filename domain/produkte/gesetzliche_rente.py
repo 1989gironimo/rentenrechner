@@ -1,11 +1,11 @@
 from datetime import date, datetime
 
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
-from produkte.renten_basis import RentenProdukt
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
+from domain.produkte.produkt_basis import VorsorgeProdukt
 
 
-class GesetzlicheRente(RentenProdukt):
+class GesetzlicheRente(VorsorgeProdukt):
     """
     Vereinfachtes GRV-Szenariomodell.
     """

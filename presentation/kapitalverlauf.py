@@ -5,14 +5,9 @@ Berechnet monatliche Kapitalstände aller aktivierten Produkte
 und stellt sie als Liniengraphen dar (matplotlib + Streamlit).
 """
 
-from datetime import datetime
-from typing import List
 import pandas as pd
 
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
-from engine.aggregator import RentenAggregator
-from produkte.renten_basis import RentenProdukt
+from application.renten_projektion import RentenProjektion
 
 
 class KapitalVerlauf:
@@ -21,18 +16,8 @@ class KapitalVerlauf:
     aller Vorsorgeprodukte bis zum Renteneintritt.
     """
 
-    def __init__(
-        self,
-        profil: NutzerProfil,
-        steuer_rechner: SteuerRechner,
-        produkte: List[RentenProdukt],
-    ):
-        self.profil = profil
-        self.steuer_rechner = steuer_rechner
-        # Temporärer Aggregator für die Projektion
-        self._aggregator = RentenAggregator(profil=profil, steuer_rechner=steuer_rechner)
-        for p in produkte:
-            self._aggregator.produkt_hinzufuegen(p)
+    def __init__(self, projektion: RentenProjektion):
+        self.projektion = projektion
 
     def berechne_verlauf(self) -> pd.DataFrame:
         """
@@ -41,7 +26,7 @@ class KapitalVerlauf:
         Returns:
             pd.DataFrame mit Spalten: Datum, Produktname, Kapitalstand
         """
-        df = self._aggregator.berechne_monatliche_projektion()
+        df = self.projektion.berechne_monatliche_projektion()
         if df.empty:
             return pd.DataFrame(columns=["datum", "produkt", "kapital"])
 

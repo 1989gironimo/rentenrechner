@@ -1,16 +1,8 @@
 import json
 import os
-from core.rechner import (
-    erstelle_rechner_aus_config,
-    produkt_soll_aktiviert as zentrale_produkaktivierung,
-)
-from engine.csv_export import CsvExport
-from typing import Mapping
-
-
-def produkt_soll_aktiviert(eintrag: Mapping) -> bool:
-    """Rueckwaertskompatibler Alias fuer die zentrale Aktivierungslogik."""
-    return zentrale_produkaktivierung(eintrag)
+from application.modellaufbau import erstelle_rechner_aus_config
+from presentation.csv_export import CsvExport
+from presentation.renten_report import generiere_renten_report
 
 
 def main():
@@ -26,10 +18,10 @@ def main():
     rechner = erstelle_rechner_aus_config(daten)
 
     # 5. Report ausgeben
-    rechner.generiere_report()
+    generiere_renten_report(rechner)
 
     # 6. Monatliche Projektion als CSV exportieren
-    export = CsvExport(aggregator=rechner)
+    export = CsvExport(projektion=rechner)
     export.exportiere_monatliche_projektion("renten_verlauf.csv")
 
 if __name__ == "__main__":

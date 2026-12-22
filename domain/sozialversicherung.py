@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 
-from core.jahresparameter import jahresparameter
+from domain.jahresparameter import jahresparameter
 
 
 @dataclass(frozen=True)
-class SozialversicherungsEngine:
+class SozialversicherungsBerechnung:
     kinderlos: bool = False
 
     def parameter(self, jahr: int):

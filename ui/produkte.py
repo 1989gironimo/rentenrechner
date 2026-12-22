@@ -4,7 +4,7 @@ import streamlit as st
 import pandas as pd
 from datetime import date, datetime
 
-from utils.config import _prod_param, _prod_aktiv, _get_toggle_map
+from ui.config_state import _prod_param, _prod_aktiv, _get_toggle_map
 from ui.produkt_registry import PRODUKTE
 
 

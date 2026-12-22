@@ -1,10 +1,12 @@
+"""Build the runtime model from UI or configuration input."""
+
 import importlib
 from datetime import date, datetime
 from typing import Iterable, Mapping
 
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
-from engine.aggregator import RentenAggregator
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
+from application.renten_projektion import RentenProjektion
 
 
 def _date_als_iso(value) -> str:
@@ -34,7 +36,12 @@ def erstelle_nutzerprofil(profil_daten: Mapping) -> NutzerProfil:
         renteneintrittsdatum=_date_als_iso(renteneintritt),
         wunschrente_heutige_kaufkraft=float(wunschrente),
         aktuelles_brutto_monat=float(brutto),
-        inflation_prozent=float(profil_daten.get("inflation_prozent", profil_daten.get("inflation", 2.0))),
+        inflation_prozent=float(
+            profil_daten.get(
+                "inflation_prozent",
+                profil_daten.get("inflation", 2.0),
+            )
+        ),
         gehaltssteigerung_prozent=float(
             profil_daten.get(
                 "gehaltssteigerung_prozent",
@@ -115,7 +122,7 @@ def erstelle_produkte(
         parameter.pop("aktiviert", None)
         parameter.pop("enabled", None)
 
-        modul = importlib.import_module(f"produkte.{modul_name}")
+        modul = importlib.import_module(f"domain.produkte.{modul_name}")
         produkt_klasse = getattr(modul, klassen_name)
         produkte.append(produkt_klasse(**parameter))
     return produkte
@@ -125,17 +132,17 @@ def erstelle_rechner(
     profil_daten: Mapping,
     steuer_daten: Mapping,
     produkt_eintraege: Iterable[Mapping],
-) -> RentenAggregator:
+) -> RentenProjektion:
     profil = erstelle_nutzerprofil(profil_daten)
     steuer_rechner = erstelle_steuerrechner(steuer_daten)
-    rechner = RentenAggregator(profil=profil, steuer_rechner=steuer_rechner)
+    projektion = RentenProjektion(profil=profil, steuer_rechner=steuer_rechner)
 
     for produkt in erstelle_produkte(produkt_eintraege):
-        rechner.produkt_hinzufuegen(produkt)
-    return rechner
+        projektion.produkt_hinzufuegen(produkt)
+    return projektion
 
 
-def erstelle_rechner_aus_config(config: Mapping) -> RentenAggregator:
+def erstelle_rechner_aus_config(config: Mapping) -> RentenProjektion:
     return erstelle_rechner(
         profil_daten=config["profil"],
         steuer_daten=config.get("steuern", {}),

@@ -2,7 +2,7 @@
 
 import streamlit as st
 from datetime import datetime
-from utils.config import _imported
+from ui.config_state import _imported
 
 
 def render_sidebar():

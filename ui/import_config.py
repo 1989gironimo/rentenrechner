@@ -3,7 +3,7 @@
 import streamlit as st
 import json
 from datetime import datetime
-from utils.config import _clear_import, _validate_config_structure
+from ui.config_state import _clear_import, _validate_config_structure
 
 
 _MAX_FILE_SIZE_MB = 1

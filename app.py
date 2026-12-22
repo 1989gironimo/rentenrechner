@@ -6,7 +6,7 @@ from ui.export_config import render_config_export
 from ui.sidebar import render_sidebar
 from ui.produkte import render_produkte
 from ui.ergebnis import render_ergebnis
-from utils.config import sync_toggles_with_session_state
+from ui.config_state import sync_toggles_with_session_state
 
 st.set_page_config(page_title="Rentenrechner", layout="wide")
 st.title("Rentenrechner")

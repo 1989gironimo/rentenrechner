@@ -2,9 +2,9 @@ from datetime import datetime
 import warnings
 from typing import List, Optional
 
-from produkte.renten_basis import RentenProdukt
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
+from domain.produkte.produkt_basis import VorsorgeProdukt
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
 
 
 AV_SUBSIDIZED_CAP = 1800.0
@@ -17,7 +17,7 @@ AV_CHILD_GRANT_MAX_PER_CHILD = 300.0
 BERUFSEINSTEIGER_BONUS = 200.0
 
 
-class AltersvorsorgeDepot(RentenProdukt):
+class AltersvorsorgeDepot(VorsorgeProdukt):
     def __init__(
         self,
         start_datum: str,

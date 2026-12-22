@@ -1,15 +1,15 @@
 import csv
 import io
-from engine.aggregator import RentenAggregator
+from application.renten_projektion import RentenProjektion
 
 
 class CsvExport:
-    def __init__(self, aggregator: RentenAggregator):
-        self.aggregator = aggregator
+    def __init__(self, projektion: RentenProjektion):
+        self.projektion = projektion
 
     def erstelle_csv_string(self) -> str | None:
         """Erzeugt denselben CSV-Inhalt fuer CLI und Web-UI."""
-        df = self.aggregator.berechne_monatliche_projektion()
+        df = self.projektion.berechne_monatliche_projektion()
         if df.empty:
             return None
 

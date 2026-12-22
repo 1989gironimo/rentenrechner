@@ -1,9 +1,9 @@
 from datetime import datetime
-from produkte.renten_basis import RentenProdukt
-from core.profil import NutzerProfil
-from core.steuern import SteuerRechner
+from domain.produkte.produkt_basis import VorsorgeProdukt
+from domain.profil import NutzerProfil
+from domain.steuer_rechner import SteuerRechner
 
-class Unterstuetzungskasse(RentenProdukt):
+class Unterstuetzungskasse(VorsorgeProdukt):
     def __init__(self,
                  start_datum: str,
                  staffel_beitraege: list,

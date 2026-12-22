@@ -59,7 +59,7 @@ Die App öffnet sich unter `http://localhost:8501`.
 ### Lokale Entwicklung der CLI
 
 ```bash
-python3 main.py
+python3 cli.py
 ```
 
 ## Tests
