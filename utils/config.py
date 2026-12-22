@@ -101,7 +101,7 @@ def _prod_aktiv(modul: str, default: bool) -> bool:
     cfg = st.session_state.get("_imported_config", {})
     for p in cfg.get("produkte", []):
         if p.get("modul_name") == modul:
-            val = p.get("aktiviert", True)
+            val = p.get("aktiviert", p.get("enabled", True))
             return bool(val) if isinstance(val, (bool, int)) else default
     return default
 

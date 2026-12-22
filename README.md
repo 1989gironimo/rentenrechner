@@ -426,6 +426,11 @@ Für zukünftige Jahre sind Werte teilweise **Fortschreibungen bzw. Modellannahm
 
 Die Steuerberechnung berücksichtigt unterschiedliche Behandlungswege für rentenähnliche Einkünfte und Kapitalerträge. Insbesondere werden ETF-Erträge getrennt von der gemeinsamen Einkommensteuer der modellierten Rentenbausteine behandelt.
 
+Die CLI und die Streamlit-Oberfläche verwenden denselben gemeinsamen
+Rechner-Kern aus `core/rechner.py`. Profil, Steuerrechner, Produktinstanziierung
+und Aktivierungslogik werden dort zentral aufgebaut. Oberflächen erzeugen keine
+eigenständigen Berechnungsimplementierungen.
+
 ---
 
 ## Produkte
