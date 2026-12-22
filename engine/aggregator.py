@@ -1,4 +1,5 @@
 from datetime import datetime
+from dataclasses import replace
 import inspect
 from typing import List
 from core.profil import NutzerProfil
@@ -82,7 +83,8 @@ class RentenAggregator:
     def berechne_monatliche_projektion(self):
         """
         Berechnet eine vollstaendige monatliche Projektion aller kapitalbildenden
-        Produkte bis zum Renteneintritt.
+        Produkte bis zum Renteneintritt. Die Kapitalstände verwenden dieselben
+        Endkapitalfunktionen wie der Renten-Report.
 
         Returns:
             pd.DataFrame mit Spalten:
@@ -128,7 +130,6 @@ class RentenAggregator:
             + (rente.month - global_start.month),
         )
 
-        # Produktdaten vorbereiten
         produkt_daten = []
         for p in produkte:
             sd = getattr(p, "start_datum", None)
@@ -137,7 +138,6 @@ class RentenAggregator:
             except (ValueError, TypeError):
                 p_start = global_start
 
-            startkapital = getattr(p, "startkapital", 0.0)
             sk_str = getattr(p, "startkapital_datum", None)
             if sk_str:
                 try:
@@ -147,35 +147,23 @@ class RentenAggregator:
             else:
                 sk_dt = p_start
 
-            rendite = getattr(p, "erwartete_rendite_prozent", 0.0)
-            kosten = getattr(
-                p, "kostenquote_prozent",
-                getattr(p, "kosten_renditeminderung_prozent", 0.0),
-            )
-            monatlicher_zins = (1 + max(0.0, rendite - kosten) / 100) ** (1 / 12) - 1
-
             produkt_daten.append({
                 "objekt": p,
                 "name": p.name(),
                 "start": p_start,
-                "startkapital": startkapital,
                 "startkapital_datum": sk_dt,
-                "kapital": 0.0,
-                "startkapital_verbucht": False,
-                "zins": monatlicher_zins,
             })
 
         zeilen = []
         aktueller_monat = global_start
 
         for _ in range(gesamt_monate + 1):
-            for p_dict in produkt_daten:
-                # Startkapital verbuchen
-                if (aktueller_monat >= p_dict["startkapital_datum"]
-                        and not p_dict["startkapital_verbucht"]):
-                    p_dict["kapital"] += p_dict["startkapital"]
-                    p_dict["startkapital_verbucht"] = True
+            profil_zum_monat = replace(
+                self.profil,
+                renteneintrittsdatum=aktueller_monat.strftime("%Y-%m-%d"),
+            )
 
+            for p_dict in produkt_daten:
                 # Monatliche Details vom Produkt holen
                 netto = 0.0
                 ag = 0.0
@@ -183,32 +171,30 @@ class RentenAggregator:
                 gesamt_spar = 0.0
 
                 if aktueller_monat >= p_dict["start"]:
-                    try:
-                        netto, ag, foerderung, gesamt_spar = (
-                            p_dict["objekt"].berechne_monatliche_details(
-                                aktueller_monat,
-                                self.profil,
-                                self.steuer_rechner,
-                            )
+                    netto, ag, foerderung, gesamt_spar = (
+                        p_dict["objekt"].berechne_monatliche_details(
+                            aktueller_monat,
+                            self.profil,
+                            self.steuer_rechner,
                         )
-                    except Exception:
-                        pass
-
-                # Kapital aktualisieren (Zins + Sparbeitrag)
-                if (aktueller_monat >= p_dict["start"]
-                        or p_dict["startkapital_verbucht"]):
-                    p_dict["kapital"] = (
-                        p_dict["kapital"] * (1 + p_dict["zins"])
-                    ) + (
-                        gesamt_spar if aktueller_monat >= p_dict["start"] else 0.0
                     )
+
+                if (
+                    aktueller_monat >= p_dict["start"]
+                    and aktueller_monat >= p_dict["startkapital_datum"]
+                ):
+                    kapital = p_dict["objekt"].berechne_endkapital_nominal(
+                        profil_zum_monat,
+                    )
+                else:
+                    kapital = 0.0
 
                 zeilen.append({
                     "datum": aktueller_monat,
                     "jahr": aktueller_monat.year,
                     "monat": aktueller_monat.month,
                     "produkt": p_dict["name"],
-                    "kapital": round(p_dict["kapital"], 2),
+                    "kapital": round(kapital, 2),
                     "netto_eigenleistung": netto,
                     "ag_beitrag": ag,
                     "staatliche_foerderung": foerderung,
